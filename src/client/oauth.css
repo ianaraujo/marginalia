@@ -1,0 +1,68 @@
+.permission-page {
+  width: min(480px, 92vw);
+  margin: clamp(30px, 9vh, 115px) auto;
+}
+.permission-page .logo {
+  justify-content: center;
+  margin-bottom: 28px;
+}
+.permission {
+  padding: clamp(20px, 5vw, 32px);
+}
+.permission p,
+.permission li {
+  color: #554f60;
+  line-height: 1.5;
+  margin: 16px 0;
+}
+.permission ul {
+  list-style: none;
+  margin: 18px 0;
+  padding: 3px 0;
+  border-block: 1px solid var(--line);
+}
+.permission li,
+.connection {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.permission li svg,
+.connection svg {
+  color: var(--purple);
+  margin-top: 2px;
+}
+.permission footer {
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+.connection {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  align-items: center;
+}
+.connection small {
+  margin-top: 2px;
+  font-size: 12px;
+}
+.connection button {
+  margin-left: auto;
+  font-size: 13px;
+}
+.manual-token {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+}
+.manual-token summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--accent);
+}
+.manual-token footer {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}

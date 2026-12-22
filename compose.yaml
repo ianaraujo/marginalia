@@ -1,0 +1,100 @@
+name: marginalia
+x-pg: &pg
+  PGHOST: db
+  PGUSER: reader
+  PGDATABASE: marginalia
+  PGPASSWORD: ${POSTGRES_PASSWORD:-reader}
+x-service: &service
+  image: ${COMPOSE_PROJECT_NAME:-marginalia}:local
+  restart: unless-stopped
+  volumes: [library:/app/data]
+  environment: &common
+    <<: *pg
+    NODE_ENV: ${NODE_ENV:-development}
+    STORAGE: ${STORAGE:-local}
+    VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+    R2_ENDPOINT: ${R2_ENDPOINT:-}
+    R2_BUCKET: ${R2_BUCKET:-}
+    R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+    R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    networks: [database]
+    environment:
+      POSTGRES_USER: reader
+      POSTGRES_DB: marginalia
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reader}
+    volumes: [database:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, reader, -d, marginalia]
+      interval: 3s
+      retries: 20
+      timeout: 3s
+  app:
+    <<: *service
+    build: .
+    networks: [database, edge]
+    environment:
+      <<: *common
+      APP_ORIGIN: ${APP_ORIGIN:-}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      HOST: 0.0.0.0
+    depends_on:
+      db: {condition: service_healthy}
+    ports: ['127.0.0.1:${APP_PORT:-3000}:3000']
+    healthcheck:
+      test: [CMD, bun, -e, 'if (!(await fetch("http://127.0.0.1:3000/health")).ok) process.exit(1)']
+      interval: 4s
+      timeout: 3s
+      retries: 20
+  worker:
+    <<: *service
+    pull_policy: never
+    networks: [database, outbound]
+    environment:
+      <<: *common
+      ARCHIVE_SOCKET: /run/archive/worker.sock
+    volumes: [library:/app/data, archive:/run/archive]
+    command: [bun, src/server/worker.ts]
+    depends_on:
+      app: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, bun, -e, 'if ((await fetch("http://worker/status",{unix:process.env.ARCHIVE_SOCKET})).status !== 404) process.exit(1)']
+      interval: 10s
+      timeout: 4s
+      retries: 6
+  backup:
+    profiles: [backup]
+    build: {context: ., target: backup}
+    restart: unless-stopped
+    networks: [database, outbound]
+    volumes: [archive:/run/archive:ro]
+    depends_on:
+      worker: {condition: service_healthy}
+    environment:
+      <<: *pg
+      ARCHIVE_SOCKET: /run/archive/worker.sock
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BACKUP_BUCKET:-}
+      R2_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${BACKUP_SECRET_ACCESS_KEY:-}
+  tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    restart: unless-stopped
+    networks: [edge]
+    command: tunnel --no-autoupdate --loglevel warn --metrics 127.0.0.1:20241 run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      app: {condition: service_healthy}
+networks:
+  database: {internal: true}
+  outbound: {}
+  edge: {}
+volumes:
+  database:
+  library:
+  archive:
